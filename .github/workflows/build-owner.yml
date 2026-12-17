@@ -1,0 +1,33 @@
+name: build-owner-setup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download owner app zip
+        shell: pwsh
+        run: |
+          curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Owner.zip
+          Expand-Archive -Path app.zip -DestinationPath app -Force
+
+      - name: Install and build
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --publish never
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: setup-owner-v1.0.0
+          name: Memy Cash Owner Setup 1.0.0
+          files: app/dist/*.exe
