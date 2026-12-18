@@ -15,7 +15,7 @@ jobs:
       - name: Download app zip
         shell: pwsh
         run: |
-          curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Windows-1.1.0.zip
+          curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Windows-1.1.2.zip
           Expand-Archive -Path app.zip -DestinationPath app -Force
 
       - name: Install deps
@@ -39,14 +39,14 @@ jobs:
           $iss = @'
           [Setup]
           AppName=Memy Cash
-          AppVersion=1.1.0
+          AppVersion=1.1.2
           AppPublisher=Memy
           DefaultDirName={localappdata}\Programs\MemyCash
           DefaultGroupName=Memy Cash
           DisableProgramGroupPage=yes
           PrivilegesRequired=lowest
           OutputDir=dist
-          OutputBaseFilename=Memy.Cash.Setup.1.1.0
+          OutputBaseFilename=Memy.Cash.Setup.1.1.2
           SetupIconFile=icon.ico
           Compression=lzma2
           SolidCompression=yes
@@ -119,8 +119,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: setup-v1.1.0
-          name: Memy Cash Setup 1.1.0
+          tag_name: setup-v1.1.2
+          name: Memy Cash Setup 1.1.2
           files: |
             app/dist/Memy.Cash.Setup.*.exe
             app/dist/install-test.txt
