@@ -1,0 +1,84 @@
+name: diagnose-setup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2019
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the published installer and verify its hash
+        shell: pwsh
+        run: |
+          curl.exe -L --retry 3 --retry-delay 2 -o setup.exe "https://github.com/mohamedmemyatallah2006-cpu/memy-cash-setup/releases/download/setup-v1.1.2/Memy.Cash.Setup.1.1.2.exe"
+          $f = Get-Item setup.exe
+          $h = (Get-FileHash setup.exe -Algorithm SHA256).Hash
+          Write-Host ("DL_SIZE " + $f.Length)
+          Write-Host ("DL_SHA256 " + $h)
+          if ($h -ne "693556D6C870201CD7BAD73099F81162F92256992FCA9184185655E180DC4A1F") { throw "published asset bytes changed" }
+
+      - name: Environment
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cs = Get-CimInstance Win32_ComputerSystem
+          Write-Host ("OS " + $os.Caption + " build " + $os.BuildNumber)
+          Write-Host ("RAM_MB " + [math]::Round($cs.TotalPhysicalMemory/1MB))
+          Write-Host ("FREE_C_MB " + [math]::Round((Get-PSDrive C).Free/1MB))
+          try {
+            $mp = Get-MpComputerStatus
+            Write-Host ("DEFENDER_REALTIME " + $mp.RealTimeProtectionEnabled + " ANTIVIRUS " + $mp.AntivirusEnabled + " ENGINE " + $mp.AMEngineVersion)
+          } catch { Write-Host "DEFENDER_QUERY_FAILED" }
+
+      - name: Silent install with the Inno Setup log
+        shell: pwsh
+        run: |
+          $log = "C:\setup-diag.log"
+          if (Test-Path $log) { Remove-Item $log -Force }
+          $p = Start-Process -FilePath ".\setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$log" -Wait -PassThru
+          Write-Host ("SETUP_EXIT " + $p.ExitCode)
+          if (Test-Path $log) { Get-Content $log | ForEach-Object { Write-Host ("LOG " + $_) } } else { Write-Host "NO_LOG_FILE" }
+
+      - name: Installed files, hashes and Defender detections
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\MemyCash"
+          Write-Host ("DIR " + (Test-Path $dir))
+          if (Test-Path $dir) {
+            $files = Get-ChildItem $dir -Recurse -File
+            Write-Host ("FILES " + $files.Count)
+            Write-Host ("BYTES " + (($files | Measure-Object Length -Sum).Sum))
+            $exe = Join-Path $dir "Memy Cash.exe"
+            if (Test-Path $exe) {
+              Write-Host ("APPEXE_SIZE " + (Get-Item $exe).Length)
+              Write-Host ("APPEXE_SHA256 " + (Get-FileHash $exe -Algorithm SHA256).Hash)
+            } else { Write-Host "APPEXE_MISSING" }
+          }
+          try {
+            $d = Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 5
+            if ($d) { $d | ForEach-Object { Write-Host ("DETECTION " + $_.InitialDetectionTime.ToString("s") + " id=" + $_.ThreatID + " res=" + ($_.Resources -join ";")) } } else { Write-Host "DETECTIONS_NONE" }
+          } catch { Write-Host "DETECTIONS_QUERY_FAILED" }
+
+      - name: Launch then uninstall
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\MemyCash"
+          $exe = Join-Path $dir "Memy Cash.exe"
+          if (Test-Path $exe) {
+            $p = Start-Process -FilePath $exe -PassThru
+            Start-Sleep -Seconds 20
+            $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            Write-Host ("LAUNCH_ALIVE " + [bool]$alive)
+            Get-Process -Name "Memy Cash" -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+          }
+          if (Test-Path (Join-Path $dir "unins000.exe")) {
+            Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+            Start-Sleep -Seconds 5
+            Write-Host ("UNINSTALL_DIR_GONE " + (-not (Test-Path $dir)))
+          } else { Write-Host "NO_UNINSTALLER" }
