@@ -28,6 +28,6 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: setup-v1.0.0
-          name: Memy Cash Setup 1.0.0
+          tag_name: setup-v1.0.1
+          name: Memy Cash Setup 1.0.1
           files: app/dist/*.exe
