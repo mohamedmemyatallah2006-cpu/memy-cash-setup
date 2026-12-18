@@ -15,7 +15,7 @@ jobs:
       - name: Download owner app zip
         shell: pwsh
         run: |
-          curl.exe -L -o owner.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Owner-1.0.1%20(4).zip
+          curl.exe -L -o owner.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/owner102.zip
           Expand-Archive -Path owner.zip -DestinationPath owner -Force
 
       - name: Install deps
@@ -39,14 +39,14 @@ jobs:
           $iss = @'
           [Setup]
           AppName=Memy Cash Owner
-          AppVersion=1.0.1
+          AppVersion=1.0.2
           AppPublisher=Memy
           DefaultDirName={localappdata}\Programs\MemyCashOwner
           DefaultGroupName=Memy Cash Owner
           DisableProgramGroupPage=yes
           PrivilegesRequired=lowest
           OutputDir=dist
-          OutputBaseFilename=Memy.Cash.Owner.Setup.1.0.1
+          OutputBaseFilename=Memy.Cash.Owner.Setup.1.0.2
           SetupIconFile=icon.ico
           Compression=lzma2
           SolidCompression=yes
@@ -111,8 +111,8 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: setup-owner-v1.0.1
-          name: Memy Cash Owner 1.0.1
+          tag_name: setup-owner-v1.0.2
+          name: Memy Cash Owner 1.0.2
           files: |
             owner/dist/Memy.Cash.Owner.Setup.*.exe
             owner/dist/install-test.txt
