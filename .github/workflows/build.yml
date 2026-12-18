@@ -18,28 +18,96 @@ jobs:
           curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Windows-1.1.0.zip
           Expand-Archive -Path app.zip -DestinationPath app -Force
 
-      - name: Install and build
+      - name: Install deps
+        working-directory: app
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+
+      - name: Unpacked build
         working-directory: app
         shell: pwsh
         run: |
           if (Test-Path dist) { Remove-Item -Recurse -Force dist }
-          npm install --no-audit --no-fund
-          npx electron-builder --win nsis portable --publish never
+          npx electron-builder --win dir --publish never
+          Get-ChildItem dist
 
-      - name: Verify installers
+      - name: Build installer with Inno Setup
         working-directory: app
         shell: pwsh
         run: |
-          Get-ChildItem dist -Filter *.exe | ForEach-Object {
-            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            Write-Host ('FILE {0} SIZE {1} SHA256 {2}' -f $_.Name, $_.Length, $h)
-            & 'C:\Program Files\7-Zip\7z.exe' t $_.FullName
-            if ($LASTEXITCODE -ne 0) { Write-Host ('7ZTEST FAILED ' + $_.Name) } else { Write-Host ('7ZTEST OK ' + $_.Name) }
-          }
+          $iss = @'
+          [Setup]
+          AppName=Memy Cash
+          AppVersion=1.1.0
+          AppPublisher=Memy
+          DefaultDirName={localappdata}\Programs\MemyCash
+          DefaultGroupName=Memy Cash
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=lowest
+          OutputDir=dist
+          OutputBaseFilename=Memy.Cash.Setup.1.1.0
+          SetupIconFile=icon.ico
+          Compression=lzma2
+          SolidCompression=yes
+          UninstallDisplayIcon={app}\Memy Cash.exe
+          WizardStyle=modern
+
+          [Languages]
+          Name: "en"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
+          [Files]
+          Source: "dist\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\Memy Cash"; Filename: "{app}\Memy Cash.exe"
+          Name: "{group}\Uninstall Memy Cash"; Filename: "{uninstallexe}"
+          Name: "{userdesktop}\Memy Cash"; Filename: "{app}\Memy Cash.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\Memy Cash.exe"; Description: "Launch Memy Cash"; Flags: nowait postinstall skipifsilent
+
+          [UninstallDelete]
+          Type: filesandordirs; Name: "{app}"
+          '@
+          Set-Content -Path installer.iss -Value $iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem dist -Filter *.exe | ForEach-Object { Write-Host ("FILE {0} SIZE {1}" -f $_.Name, $_.Length) }
+
+      - name: Install test
+        working-directory: app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter "Memy.Cash.Setup.*.exe" | Select-Object -First 1
+          Write-Host ("SETUP " + $setup.FullName + " " + $setup.Length)
+          Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS="desktopicon"' -Wait
+          Start-Sleep -Seconds 5
+          $dir = "$env:LOCALAPPDATA\Programs\MemyCash"
+          Write-Host ("INSTALLED_DIR " + (Test-Path $dir))
+          Write-Host ("EXE " + (Test-Path "$dir\Memy Cash.exe"))
+          Write-Host ("DESKTOP_LNK " + (Test-Path "$env:USERPROFILE\Desktop\Memy Cash.lnk"))
+          Write-Host ("START_LNK " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk"))
+          Write-Host ("UNINST " + (Test-Path "$dir\unins000.exe"))
+          $p = Start-Process -FilePath "$dir\Memy Cash.exe" -PassThru
+          Start-Sleep -Seconds 20
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if ($alive) { Write-Host "APP_RUNNING YES" } else { Write-Host "APP_RUNNING NO" }
+          $win = Get-Process -Name "Memy Cash" -ErrorAction SilentlyContinue
+          Write-Host ("APP_PROCESSES " + ($win | Measure-Object).Count)
+          Get-ChildItem "$env:APPDATA\Memy Cash" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("DATA_FILE " + $_.Name) }
+          Stop-Process -Name "Memy Cash" -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep -Seconds 5
+          Write-Host ("AFTER_UNINSTALL_DIR_GONE " + (-not (Test-Path "$dir")))
 
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: setup-v1.1.0
           name: Memy Cash Setup 1.1.0
-          files: app/dist/*.exe
+          files: app/dist/Memy.Cash.Setup.*.exe
