@@ -15,70 +15,87 @@ jobs:
       - name: Download the published installer and verify its hash
         shell: pwsh
         run: |
+          function Log($s) { Write-Host $s; Add-Content -Path C:\diag.txt -Value $s }
+          if (Test-Path C:\diag.txt) { Remove-Item C:\diag.txt -Force }
           curl.exe -L --retry 3 --retry-delay 2 -o setup.exe "https://github.com/mohamedmemyatallah2006-cpu/memy-cash-setup/releases/download/setup-v1.1.2/Memy.Cash.Setup.1.1.2.exe"
           $f = Get-Item setup.exe
           $h = (Get-FileHash setup.exe -Algorithm SHA256).Hash
-          Write-Host ("DL_SIZE " + $f.Length)
-          Write-Host ("DL_SHA256 " + $h)
+          Log ("DL_SIZE " + $f.Length)
+          Log ("DL_SHA256 " + $h)
           if ($h -ne "693556D6C870201CD7BAD73099F81162F92256992FCA9184185655E180DC4A1F") { throw "published asset bytes changed" }
 
       - name: Environment
         shell: pwsh
         run: |
+          function Log($s) { Write-Host $s; Add-Content -Path C:\diag.txt -Value $s }
           $os = Get-CimInstance Win32_OperatingSystem
           $cs = Get-CimInstance Win32_ComputerSystem
-          Write-Host ("OS " + $os.Caption + " build " + $os.BuildNumber)
-          Write-Host ("RAM_MB " + [math]::Round($cs.TotalPhysicalMemory/1MB))
-          Write-Host ("FREE_C_MB " + [math]::Round((Get-PSDrive C).Free/1MB))
+          Log ("OS " + $os.Caption + " build " + $os.BuildNumber)
+          Log ("RAM_MB " + [math]::Round($cs.TotalPhysicalMemory/1MB))
+          Log ("FREE_C_MB " + [math]::Round((Get-PSDrive C).Free/1MB))
           try {
             $mp = Get-MpComputerStatus
-            Write-Host ("DEFENDER_REALTIME " + $mp.RealTimeProtectionEnabled + " ANTIVIRUS " + $mp.AntivirusEnabled + " ENGINE " + $mp.AMEngineVersion)
-          } catch { Write-Host "DEFENDER_QUERY_FAILED" }
+            Log ("DEFENDER_REALTIME " + $mp.RealTimeProtectionEnabled + " ANTIVIRUS " + $mp.AntivirusEnabled + " ENGINE " + $mp.AMEngineVersion)
+          } catch { Log "DEFENDER_QUERY_FAILED" }
 
       - name: Silent install with the Inno Setup log
         shell: pwsh
         run: |
+          function Log($s) { Write-Host $s; Add-Content -Path C:\diag.txt -Value $s }
           $log = "C:\setup-diag.log"
           if (Test-Path $log) { Remove-Item $log -Force }
           $p = Start-Process -FilePath ".\setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/LOG=$log" -Wait -PassThru
-          Write-Host ("SETUP_EXIT " + $p.ExitCode)
-          if (Test-Path $log) { Get-Content $log | ForEach-Object { Write-Host ("LOG " + $_) } } else { Write-Host "NO_LOG_FILE" }
+          Log ("SETUP_EXIT " + $p.ExitCode)
+          if (Test-Path $log) {
+            $lines = Get-Content $log
+            Log ("INNO_LOG_LINES " + $lines.Count)
+            foreach ($l in ($lines | Select-Object -Last 4)) { Log ("INNO_LOG_TAIL " + $l) }
+            $extract = ($lines | Select-String -SimpleMatch "Extracting file" | Measure-Object).Count
+            Log ("INNO_LOG_EXTRACTING_LINES " + $extract)
+          } else { Log "NO_LOG_FILE" }
 
       - name: Installed files, hashes and Defender detections
         shell: pwsh
         run: |
+          function Log($s) { Write-Host $s; Add-Content -Path C:\diag.txt -Value $s }
           $dir = Join-Path $env:LOCALAPPDATA "Programs\MemyCash"
-          Write-Host ("DIR " + (Test-Path $dir))
+          Log ("DIR " + (Test-Path $dir))
           if (Test-Path $dir) {
             $files = Get-ChildItem $dir -Recurse -File
-            Write-Host ("FILES " + $files.Count)
-            Write-Host ("BYTES " + (($files | Measure-Object Length -Sum).Sum))
+            Log ("FILES " + $files.Count)
+            Log ("BYTES " + (($files | Measure-Object Length -Sum).Sum))
             $exe = Join-Path $dir "Memy Cash.exe"
             if (Test-Path $exe) {
-              Write-Host ("APPEXE_SIZE " + (Get-Item $exe).Length)
-              Write-Host ("APPEXE_SHA256 " + (Get-FileHash $exe -Algorithm SHA256).Hash)
-            } else { Write-Host "APPEXE_MISSING" }
+              Log ("APPEXE_SIZE " + (Get-Item $exe).Length)
+              Log ("APPEXE_SHA256 " + (Get-FileHash $exe -Algorithm SHA256).Hash)
+            } else { Log "APPEXE_MISSING" }
           }
           try {
-            $d = Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 5
-            if ($d) { $d | ForEach-Object { Write-Host ("DETECTION " + $_.InitialDetectionTime.ToString("s") + " id=" + $_.ThreatID + " res=" + ($_.Resources -join ";")) } } else { Write-Host "DETECTIONS_NONE" }
-          } catch { Write-Host "DETECTIONS_QUERY_FAILED" }
+            $d = Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 3
+            if ($d) { $d | ForEach-Object { Log ("DETECTION " + $_.InitialDetectionTime.ToString("s") + " id=" + $_.ThreatID) } } else { Log "DETECTIONS_NONE" }
+          } catch { Log "DETECTIONS_QUERY_FAILED" }
 
       - name: Launch then uninstall
         shell: pwsh
         run: |
+          function Log($s) { Write-Host $s; Add-Content -Path C:\diag.txt -Value $s }
           $dir = Join-Path $env:LOCALAPPDATA "Programs\MemyCash"
           $exe = Join-Path $dir "Memy Cash.exe"
           if (Test-Path $exe) {
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds 20
             $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
-            Write-Host ("LAUNCH_ALIVE " + [bool]$alive)
+            Log ("LAUNCH_ALIVE " + [bool]$alive)
             Get-Process -Name "Memy Cash" -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep -Seconds 3
           }
           if (Test-Path (Join-Path $dir "unins000.exe")) {
             Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
             Start-Sleep -Seconds 5
-            Write-Host ("UNINSTALL_DIR_GONE " + (-not (Test-Path $dir)))
-          } else { Write-Host "NO_UNINSTALLER" }
+            Log ("UNINSTALL_DIR_GONE " + (-not (Test-Path $dir)))
+          } else { Log "NO_UNINSTALLER" }
+
+      - name: Publish the diagnostic summary
+        shell: pwsh
+        run: |
+          Get-Content C:\diag.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
