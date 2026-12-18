@@ -1,0 +1,118 @@
+name: build-owner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download owner app zip
+        shell: pwsh
+        run: |
+          curl.exe -L -o owner.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Owner-1.0.1%20(4).zip
+          Expand-Archive -Path owner.zip -DestinationPath owner -Force
+
+      - name: Install deps
+        working-directory: owner
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+
+      - name: Unpacked build
+        working-directory: owner
+        shell: pwsh
+        run: |
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+          npx electron-builder --win dir --publish never
+          Get-ChildItem dist
+
+      - name: Build installer with Inno Setup
+        working-directory: owner
+        shell: pwsh
+        run: |
+          $iss = @'
+          [Setup]
+          AppName=Memy Cash Owner
+          AppVersion=1.0.1
+          AppPublisher=Memy
+          DefaultDirName={localappdata}\Programs\MemyCashOwner
+          DefaultGroupName=Memy Cash Owner
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=lowest
+          OutputDir=dist
+          OutputBaseFilename=Memy.Cash.Owner.Setup.1.0.1
+          SetupIconFile=icon.ico
+          Compression=lzma2
+          SolidCompression=yes
+          UninstallDisplayIcon={app}\Memy Cash Owner.exe
+          WizardStyle=modern
+
+          [Languages]
+          Name: "en"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
+          [Files]
+          Source: "dist\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\Memy Cash Owner"; Filename: "{app}\Memy Cash Owner.exe"
+          Name: "{group}\Uninstall Memy Cash Owner"; Filename: "{uninstallexe}"
+          Name: "{userdesktop}\Memy Cash Owner"; Filename: "{app}\Memy Cash Owner.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\Memy Cash Owner.exe"; Description: "Launch Memy Cash Owner"; Flags: nowait postinstall skipifsilent
+
+          [UninstallDelete]
+          Type: filesandordirs; Name: "{app}"
+          '@
+          Set-Content -Path installer.iss -Value $iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Install test
+        working-directory: owner
+        shell: pwsh
+        run: |
+          Set-Content dist\install-test.txt "start"
+          $setup = Get-ChildItem dist -Filter "Memy.Cash.Owner.Setup.*.exe" | Select-Object -First 1
+          Add-Content dist\install-test.txt ("SETUP " + $setup.Length)
+          Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS="desktopicon"' -Wait
+          Start-Sleep -Seconds 5
+          $dir = "$env:LOCALAPPDATA\Programs\MemyCashOwner"
+          Add-Content dist\install-test.txt ("DIR " + (Test-Path $dir))
+          Add-Content dist\install-test.txt ("EXE " + (Test-Path "$dir\Memy Cash Owner.exe"))
+          Add-Content dist\install-test.txt ("DESKTOP " + (Test-Path "$env:USERPROFILE\Desktop\Memy Cash Owner.lnk"))
+          Add-Content dist\install-test.txt ("STARTMENU " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash Owner\Memy Cash Owner.lnk"))
+          $p = Start-Process -FilePath "$dir\Memy Cash Owner.exe" -PassThru
+          Start-Sleep -Seconds 20
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          Add-Content dist\install-test.txt ("LAUNCH " + [bool]$alive)
+          $bad = @()
+          if (-not (Test-Path "$dir\Memy Cash Owner.exe")) { $bad += "exe" }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Memy Cash Owner.lnk")) { $bad += "desktop" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash Owner\Memy Cash Owner.lnk")) { $bad += "startmenu" }
+          if (-not $alive) { $bad += "launch" }
+          if ($bad.Count -gt 0) { Add-Content dist\install-test.txt ("RESULT FAIL " + ($bad -join ",")) } else { Add-Content dist\install-test.txt "RESULT PASS" }
+          Stop-Process -Name "Memy Cash Owner" -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $dir) { Add-Content dist\install-test.txt "UNINSTALL FAIL" } else { Add-Content dist\install-test.txt "UNINSTALL PASS" }
+          Get-Content dist\install-test.txt
+
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: setup-owner-v1.0.1
+          name: Memy Cash Owner 1.0.1
+          files: |
+            owner/dist/Memy.Cash.Owner.Setup.*.exe
+            owner/dist/install-test.txt
