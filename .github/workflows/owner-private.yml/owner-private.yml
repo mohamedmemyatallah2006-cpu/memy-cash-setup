@@ -1,0 +1,28 @@
+name: owner-private
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the tested installer
+        run: |
+          curl -fL -o "Memy.Cash.Owner.Setup.1.0.2.exe" https://github.com/mohamedmemyatallah2006-cpu/memy-cash-setup/releases/download/setup-owner-v1.0.2/Memy.Cash.Owner.Setup.1.0.2.exe
+          curl -fL -o install-test.txt https://github.com/mohamedmemyatallah2006-cpu/memy-cash-setup/releases/download/setup-owner-v1.0.2/install-test.txt
+          echo "10ed42cb6a9d54c004472e25b4ef5d438e89654b8e3dcf99b68895cd14cd512c  Memy.Cash.Owner.Setup.1.0.2.exe" | sha256sum -c -
+          ls -l "Memy.Cash.Owner.Setup.1.0.2.exe"
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: owner-private-v1.0.2
+          name: Memy Cash Owner 1.0.2 (private)
+          draft: true
+          files: |
+            Memy.Cash.Owner.Setup.1.0.2.exe
+            install-test.txt
