@@ -1,46 +1,45 @@
 name: build-setup
 
 on:
- workflow_dispatch:
+  workflow_dispatch:
 
 permissions:
- contents: write
+  contents: write
 
 jobs:
- build:
- runs-on: windows-latest
- steps:
- - uses: actions/checkout@v4
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
 
- - name: Download app zip
- shell: pwsh
- run: |
- curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Windows-1.1.0.zip
- Expand-Archive -Path app.zip -DestinationPath app -Force
+      - name: Download app zip
+        shell: pwsh
+        run: |
+          curl.exe -L -o app.zip https://mohamedmemyatallah2006-cpu.github.io/memy-apps/apps/MemyCash-Windows-1.1.0.zip
+          Expand-Archive -Path app.zip -DestinationPath app -Force
 
- - name: Install and build
- working-directory: app
- shell: pwsh
- run: |
- if (Test-Path dist) { Remove-Item -Recurse -Force dist }
- npm install --no-audit --no-fund
- npx electron-builder --win nsis portable --publish never
+      - name: Install and build
+        working-directory: app
+        shell: pwsh
+        run: |
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis portable --publish never
 
- - name: Verify installers
- working-directory: app
- shell: pwsh
- run: |
- Get-ChildItem dist -Filter *.exe | ForEach-Object {
- $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
- Write-Host ("FILE {0} SIZE {1} SHA256 {2}" -f $_.Name, $_.Length, $h)
- & "C:\Program Files\7-Zip\7z.exe" t $_.FullName
- if ($LASTEXITCODE -ne 0) { Write-Host ("7ZTEST FAILED " + $_.Name) } else { Write-Host ("7ZTEST OK " + $_.Name) }
- }
+      - name: Verify installers
+        working-directory: app
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            Write-Host ('FILE {0} SIZE {1} SHA256 {2}' -f $_.Name, $_.Length, $h)
+            & 'C:\Program Files\7-Zip\7z.exe' t $_.FullName
+            if ($LASTEXITCODE -ne 0) { Write-Host ('7ZTEST FAILED ' + $_.Name) } else { Write-Host ('7ZTEST OK ' + $_.Name) }
+          }
 
- - name: Publish release asset
- uses: softprops/action-gh-release@v2
- with:
- tag_name: setup-v1.1.0
- name: Memy Cash Setup 1.1.0
- files: app/dist/*.exe
-
+      - name: Publish release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: setup-v1.1.0
+          name: Memy Cash Setup 1.1.0
+          files: app/dist/*.exe
