@@ -92,7 +92,7 @@ jobs:
           Write-Host ("INSTALLED_DIR " + (Test-Path $dir)); Add-Content dist\install-test.txt ("DIR " + (Test-Path $dir))
           Write-Host ("EXE " + (Test-Path "$dir\Memy Cash.exe")); Add-Content dist\install-test.txt ("EXE " + (Test-Path "$dir\Memy Cash.exe"))
           Write-Host ("DESKTOP_LNK " + (Test-Path "$env:USERPROFILE\Desktop\Memy Cash.lnk")); Add-Content dist\install-test.txt ("DESKTOP " + (Test-Path "$env:USERPROFILE\Desktop\Memy Cash.lnk"))
-          Write-Host ("START_LNK " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk")); Add-Content dist\install-test.txt ("STARTMENU " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk"))
+          Write-Host ("START_LNK " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash\Memy Cash.lnk")); Add-Content dist\install-test.txt ("STARTMENU " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash\Memy Cash.lnk"))
           Write-Host ("UNINST " + (Test-Path "$dir\unins000.exe"))
           $p = Start-Process -FilePath "$dir\Memy Cash.exe" -PassThru
           Start-Sleep -Seconds 25
@@ -103,7 +103,7 @@ jobs:
           $bad = @()
           if (-not (Test-Path "$dir\Memy Cash.exe")) { $bad += "exe" }
           if (-not (Test-Path "$env:USERPROFILE\Desktop\Memy Cash.lnk")) { $bad += "desktop" }
-          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk")) { $bad += "startmenu" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash\Memy Cash.lnk")) { $bad += "startmenu" }
           if (-not $alive) { $bad += "launch" }
           if ($bad.Count -gt 0) { Add-Content dist\install-test.txt ("RESULT FAIL " + ($bad -join ",")) } else { Add-Content dist\install-test.txt "RESULT PASS" }
           $win = Get-Process -Name "Memy Cash" -ErrorAction SilentlyContinue
