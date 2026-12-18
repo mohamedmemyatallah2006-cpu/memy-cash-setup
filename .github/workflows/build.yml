@@ -93,9 +93,15 @@ jobs:
           Write-Host ("START_LNK " + (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk"))
           Write-Host ("UNINST " + (Test-Path "$dir\unins000.exe"))
           $p = Start-Process -FilePath "$dir\Memy Cash.exe" -PassThru
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 25
           $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
           if ($alive) { Write-Host "APP_RUNNING YES" } else { Write-Host "APP_RUNNING NO" }
+          $bad = @()
+          if (-not (Test-Path "$dir\Memy Cash.exe")) { $bad += "exe" }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Memy Cash.lnk")) { $bad += "desktop" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memy Cash.lnk")) { $bad += "startmenu" }
+          if (-not $alive) { $bad += "launch" }
+          if ($bad.Count -gt 0) { throw ("INSTALL_TEST_FAILED: " + ($bad -join ",")) } else { Write-Host "INSTALL_TEST_PASSED" }
           $win = Get-Process -Name "Memy Cash" -ErrorAction SilentlyContinue
           Write-Host ("APP_PROCESSES " + ($win | Measure-Object).Count)
           Get-ChildItem "$env:APPDATA\Memy Cash" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("DATA_FILE " + $_.Name) }
@@ -104,6 +110,8 @@ jobs:
           Start-Process -FilePath "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
           Start-Sleep -Seconds 5
           Write-Host ("AFTER_UNINSTALL_DIR_GONE " + (-not (Test-Path "$dir")))
+          if (Test-Path $dir) { throw "UNINSTALL_LEFT_FILES" }
+          Write-Host "UNINSTALL_TEST_PASSED"
 
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
